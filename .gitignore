@@ -1,0 +1,10 @@
+.streamlit/secrets.toml
+data/*.db
+generated_audio/*
+temp/*
+!generated_audio/.gitkeep
+!temp/.gitkeep
+__pycache__/
+*.pyc
+venv/
+.env
