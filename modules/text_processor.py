@@ -54,30 +54,42 @@ def detect_language(text):
 _SENT = r"(?<=[.!?।؟۔])\s+"
 
 
-def build_chunks(text, max_chars, prefix="", by_paragraph=False):
-    """Return [(chunk_text, pause_after)] in order.
+def build_chunks(text, max_chars, prefix="", by_paragraph=False, by_sentence=False):
+    """Return [(chunk_text, kind)] in order. kind is None, "sentence" or "paragraph" = what ends the chunk.
     - prefix (style tag) is put before EVERY sentence so the style holds throughout.
-    - by_paragraph=True: a chunk never crosses a paragraph (new line) and pause_after=True at its end.
+    - by_sentence=True: one chunk per sentence (needed for pauses after sentences).
+    - by_paragraph=True: a chunk never crosses a paragraph (new line).
     - every chunk is <= max_chars."""
     pre = f"{prefix} " if prefix else ""
     room = max(max_chars - len(pre), 50)
     chunks, cur = [], ""
 
-    def flush(pause):
+    def flush(kind):
         nonlocal cur
         if cur:
-            chunks.append((cur, pause))
+            chunks.append((cur, kind))
             cur = ""
 
     paras = [p.strip() for p in re.split(r"\n+", text) if p.strip()]
     for para in paras:
-        for s in [x.strip() for x in re.split(_SENT, para) if x.strip()]:
-            for piece in ([s] if len(s) <= room else _split_hard(s, room)):
+        sents = [x.strip() for x in re.split(_SENT, para) if x.strip()]
+        for si, sent in enumerate(sents):
+            last_sent = si == len(sents) - 1
+            pieces = [sent] if len(sent) <= room else _split_hard(sent, room)
+            for pi, piece in enumerate(pieces):
                 t = pre + piece
+                if by_sentence:
+                    flush(None)
+                    cur = t
+                    if pi == len(pieces) - 1:
+                        flush("paragraph" if last_sent else "sentence")
+                    else:
+                        flush(None)
+                    continue
                 if cur and len(cur) + 1 + len(t) > max_chars:
-                    flush(False)
+                    flush(None)
                 cur = f"{cur} {t}" if cur else t
-        if by_paragraph:
-            flush(True)
-    flush(False)
+        if by_paragraph and not by_sentence:
+            flush("paragraph")
+    flush(None)
     return chunks

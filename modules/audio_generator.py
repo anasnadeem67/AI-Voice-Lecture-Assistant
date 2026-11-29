@@ -21,13 +21,15 @@ def generate_chunk(lid, i, text, voice_id, speed, lang="english", volume=0, temp
         f.write(audio)
 
 
-def merge(lid, n, out_path, gap_ms=0, pauses=None, gain_db=0):
-    """Join chunks. Silence of gap_ms is added after chunks flagged in pauses; gain_db adjusts volume."""
+def merge(lid, n, out_path, para_ms=0, sent_ms=0, kinds=None, gain_db=0):
+    """Join chunks. Silence after a sentence = sent_ms; after a paragraph = para_ms (or sent_ms if para_ms is 0)."""
     combined = AudioSegment.empty()
     for i in range(n):
         combined += AudioSegment.from_file(chunk_path(lid, i), format="mp3")
-        if gap_ms and pauses and pauses[i] and i < n - 1:
-            combined += AudioSegment.silent(duration=gap_ms)
+        kind = kinds[i] if kinds else None
+        ms = (para_ms or sent_ms) if kind == "paragraph" else sent_ms if kind == "sentence" else 0
+        if ms and i < n - 1:
+            combined += AudioSegment.silent(duration=ms)
     if gain_db:
         combined = combined + gain_db
     os.makedirs(os.path.dirname(out_path), exist_ok=True)

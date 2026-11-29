@@ -181,17 +181,22 @@ elif page == "Create Lecture Audio":
             dlv = e2.selectbox("Delivery", list(DELIVERY))
             custom = st.text_input("Custom style (optional)", placeholder="e.g. whisper in small voice")
             stab = st.selectbox("Stability", list(STABILITY), help="More stable = steadier, more consistent voice. More expressive = more variation.")
+            volume = st.slider("Volume change (dB)", -10, 10, 0, help="Applied to the final audio.")
             gap = st.slider("Pause after each paragraph (seconds)", 0.0, 3.0, 0.0, 0.5,
                             help="Needs paragraphs: put each paragraph on a new line in your text.")
+            sgap = st.slider("Pause after each sentence (seconds)", 0.0, 2.0, 0.0, 0.1,
+                             help="Each sentence is generated separately, so lecture generation takes longer.")
             st.caption("Emotion/Delivery depend on the AI model and your voice sample, so use 🔊 Preview style below to hear the effect first. "
                        "You can also type tags inside your text: [pause], [sigh], [laughing], [sad], [excited].")
         tags = [EMOTIONS[emo], DELIVERY[dlv], f"[{custom.strip()}]" if custom.strip() else ""]
         prefix = " ".join(t for t in tags if t)
         temp = STABILITY[stab]
-        chunks = text_processor.build_chunks(text, fish_audio.get_max_chars(), prefix, by_paragraph=gap > 0)
+        chunks = text_processor.build_chunks(text, fish_audio.get_max_chars(), prefix, by_paragraph=gap > 0, by_sentence=sgap > 0)
         st.info(f"{len(text.split()):,} words · {len(text):,} characters → **{len(chunks)} chunks** (max {fish_audio.get_max_chars()} chars each)")
-        speed = st.select_slider("Speech speed", [0.8, 0.9, 1.0, 1.1, 1.25, 1.5], value=1.0)
-        sig = hash((text, speed, lang, prefix, temp, gap > 0, voice["voice_id"], fish_audio.get_model()))
+        if sgap > 0 and len(chunks) > 60:
+            st.warning(f"Sentence pause makes {len(chunks)} separate requests, so this will be slow. Try a shorter text for a demo.")
+        speed = st.select_slider("Speech speed", [0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5], value=1.0)
+        sig = hash((text, speed, lang, prefix, temp, gap > 0, sgap > 0, voice["voice_id"], fish_audio.get_model()))
         if st.session_state.get("sig") != sig:  # text/settings changed -> new lecture, no stale chunks
             st.session_state.sig = sig
             st.session_state.pop("lid", None)
@@ -233,7 +238,7 @@ elif page == "Create Lecture Audio":
             else:
                 try:
                     out = audio_generator.merge(lid, len(chunks), os.path.join(storage.AUDIO_DIR, f"lecture_{lid}.mp3"),
-                                           int(gap * 1000), [p for _, p in chunks])
+                                           int(gap * 1000), int(sgap * 1000), [k for _, k in chunks], volume)
                     storage.update_lecture(lid, "Completed", out)
                     st.success("Lecture audio ready!")
                     st.session_state.pop("lid")
