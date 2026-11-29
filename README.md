@@ -20,6 +20,9 @@ streamlit run app.py
    ```
 4. Deploy. `packages.txt` installs FFmpeg automatically.
 
+## Change API key
+Sidebar > Manage Models > paste new key > Save. (Optional: set `ADMIN_PASSWORD` in Secrets to lock this.)
+
 ## Important notes
 - **Persistence:** Streamlit Cloud's disk is reset on reboot/redeploy, so the SQLite DB and audio files can be lost.
   For permanent storage, move `storage.py` to an external DB/bucket (e.g. Supabase). Locally everything persists.

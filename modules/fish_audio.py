@@ -2,6 +2,7 @@
 import os
 import requests
 import streamlit as st
+from modules import storage
 
 BASE = "https://api.fish.audio"
 
@@ -10,14 +11,31 @@ class FishError(Exception):
     pass
 
 
-def _key():
+def _secret_key():
     try:
-        k = st.secrets["FISH_API_KEY"]
+        return st.secrets["FISH_API_KEY"]
     except Exception:
-        k = os.getenv("FISH_API_KEY")
+        return os.getenv("FISH_API_KEY")
+
+
+def _key():
+    """Priority: key saved from the app (Manage Models) > Streamlit Secrets > env."""
+    k = storage.get_setting("FISH_API_KEY") or _secret_key()
     if not k:
-        raise FishError("FISH_API_KEY not set. Add it in Streamlit Secrets.")
+        raise FishError("No API key. Add one in sidebar > Manage Models.")
     return k
+
+
+def key_info():
+    saved, sec = storage.get_setting("FISH_API_KEY"), _secret_key()
+    k, src = (saved, "saved in app") if saved else (sec, "Secrets") if sec else (None, None)
+    if not k:
+        return "No key set"
+    return f"{k[:8]}…{k[-4:]} ({src})"
+
+
+def admin_password():
+    return str(_secret("ADMIN_PASSWORD", "")) or None
 
 
 def _secret(name, default):
@@ -36,8 +54,8 @@ def get_max_chars():
 
 
 def _raise(r):
-    if r.status_code in (401, 402, 403):
-        raise FishError(f"Fish error {r.status_code}: {r.text[:300]}")
+    if r.status_code in (401, 403):
+        raise FishError("Authentication failed. Check FISH_API_KEY.")
     if r.status_code == 402:
         raise FishError("Insufficient credits on Fish Audio account.")
     if r.status_code == 429:
@@ -74,10 +92,18 @@ def delete_voice(voice_id):
         return False
 
 
-def tts(text, voice_id, speed=1.0, fmt="mp3"):
+def tts(text, voice_id, speed=1.0, lang="english", volume=0, temperature=None, fmt="mp3"):
     """Return audio bytes for text using the cloned voice."""
-    body = {"text": text, "reference_id": voice_id, "format": fmt,
-            "prosody": {"speed": speed, "volume": 0}}
+    body = {"text": text, "format": fmt, "prosody": {"speed": speed, "volume": volume}}
+    if voice_id:
+        body["reference_id"] = voice_id
+    if lang == "english":
+        body["normalize"] = True
+    else:  # Roman Urdu / Urdu / mixed: skip English/Chinese text normalization, steadier sampling
+        body["normalize"] = False
+        body["temperature"] = 0.5
+    if temperature is not None:  # explicit user choice overrides the defaults
+        body["temperature"] = temperature
     try:
         r = requests.post(
             f"{BASE}/v1/tts",

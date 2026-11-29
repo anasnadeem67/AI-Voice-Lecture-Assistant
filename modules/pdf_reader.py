@@ -5,8 +5,14 @@ import docx
 
 def read_pdf(data):
     doc = fitz.open(stream=data, filetype="pdf")
-    pages = [p.get_text("text").strip() for p in doc]
-    text = "\n\n".join(p for p in pages if p)
+    paras = []
+    for page in doc:  # one block = one paragraph; join wrapped lines so sentences are not cut
+        for b in page.get_text("blocks", sort=True):
+            if b[6] == 0:
+                t = " ".join(b[4].split())
+                if t:
+                    paras.append(t)
+    text = "\n\n".join(paras)
     if not text.strip():
         raise ValueError("No readable text found. This looks like a scanned PDF; OCR is not currently supported.")
     return text
